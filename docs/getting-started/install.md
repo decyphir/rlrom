@@ -12,7 +12,8 @@
 
     CMake is provided by the Python build backend and does not have to be
     installed separately. Expect the first install to take a few minutes longer
-    than a pure-Python package.
+    than a pure-Python package. A source checkout built with `uv sync` compiles
+    `stlrom` the same way and needs the same toolchain.
 
 ## From PyPI
 
@@ -57,18 +58,28 @@ pip install "rlrom[mujoco]"
 
 ## From a source checkout
 
-The repository is managed with [uv](https://docs.astral.sh/uv/):
+The repository is managed with [uv](https://docs.astral.sh/uv/), a package and
+environment manager that creates the virtual environment, installs the
+dependencies and runs the commands, so a checkout needs no `pip`, no manual
+`venv` and no activation step. [Install
+uv](https://docs.astral.sh/uv/getting-started/installation/) first: one command
+on macOS, Linux and Windows. Then:
 
 ```bash
 git clone git@gricad-gitlab.univ-grenoble-alpes.fr:donzeal/rlrom.git
 cd rlrom
-uv sync                      # base install, or:
-uv sync --extra mujoco       # with an extra
-uv run rlr --help
-uv run pytest tests/         # 188 tests, no downloads needed
+uv sync --extra mujoco       # create .venv: rlrom plus the extras you need
+uv run --extra mujoco rlr --help
+uv run --no-sync --with pytest python -m pytest tests/   # 192 tests, no downloads
 ```
 
 !!! tip
 
-    `uv sync` installs into `.venv/` at the repository root, and every example
-    command in this documentation then runs as `uv run rlr …` from that root.
+    `uv sync` installs into `.venv/` at the repository root, and `uv run` runs a
+    command from there. Command examples elsewhere in this documentation are
+    written as bare `rlr …`; from a checkout they read `uv run --extra mujoco rlr
+    …`, with the extra you installed. `uv run` first syncs `.venv` to exactly
+    what the command asks for, so an extra has to be named there as well, and a
+    plain `uv run` removes one it does not name. `--no-sync` skips that sync and
+    leaves the environment untouched, given the `uv sync` above; `--with pytest`
+    injects the test runner, which is not a runtime dependency.

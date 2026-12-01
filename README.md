@@ -52,19 +52,35 @@ Some case studies need extra environments:
 pip install "rlrom[mujoco]"
 ```
 
-From a source checkout, use `uv`:
+### From a source checkout
+
+Clone the repository and use [uv](https://docs.astral.sh/uv/), a package and
+environment manager that creates the virtual environment, installs the
+dependencies and runs the commands — so a checkout needs no `pip`, no manual
+`venv` and no activation step. [Install uv
+first](https://docs.astral.sh/uv/getting-started/installation/): one command on
+macOS, Linux and Windows. Then, from the repository root:
 
 ```bash
-uv sync --extra mujoco       # or without extras
-uv run rlr --help
-uv run pytest tests/
+uv sync --extra mujoco        # create .venv: rlrom plus the extras you need
+uv run --extra mujoco rlr --help
+uv run --no-sync --with pytest python -m pytest tests/
 ```
+
+`uv run` syncs `.venv` to exactly what the command asks for, so an extra has to
+be named on the `uv run` line as well; one declared only in an earlier `uv sync`
+is removed by the next plain `uv run`. `--no-sync` skips that sync and leaves the
+environment as it is — it needs the `uv sync` above — and the test command
+injects `pytest`, which is not a runtime dependency. The C++ toolchain mentioned
+above is needed here too, since `stlrom` builds from source either way.
 
 ## Getting started
 
 ### Command line
 
-`rlr` runs a YAML configuration file. Examples are in the `examples/` folder.
+`rlr` runs a YAML configuration file. Examples are in the `examples/` folder;
+from a source checkout, prefix the commands with `uv run` (plus the `--extra` you
+installed, if any).
 
 ```bash
 # Test a policy fetched from the Hugging Face Hub, monitoring STL formulas
