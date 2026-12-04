@@ -27,7 +27,6 @@ STL_CFG = {
         "monitor_formulas": {
             "cart_left": {"online": True, "past_horizon": 0, "reward_weight": 5.0},
         },
-        "keep_old_reward": False,
         "flatten_obs": False,
     },
 }
@@ -70,7 +69,8 @@ def test_spec_wrapper_step(stl_env):
     env.reset()
     obs, reward, terminated, truncated, info = env.step(env.action_space.sample())
     assert isinstance(reward, (int, float, np.floating))
-    # keep_old_reward=False: reward must come from the STL formula only
+    # no env_reward_weight: the default 1.0 keeps rlrom's scalar reward, which
+    # adds the env reward to the weighted robustness
     assert -5.0 < reward < 5.0
     # episode data collected
     assert len(env.episode["stl_data"].get_signal(0).get_samples_list()) == 1
@@ -363,8 +363,8 @@ def test_formula_params_undeclared_raises():
 
 
 def test_stl_reward_shaped_vs_env_reward(stl_env):
-    """Wrapped reward is pure robustness (keep_old_reward=False): bounded,
-    nonzero, and varying across steps."""
+    """Wrapped reward is the weighted robustness plus the env reward (default
+    env_reward_weight=1.0): bounded, nonzero, and varying across steps."""
     env = stl_env
     env.reset()
     shaped = []

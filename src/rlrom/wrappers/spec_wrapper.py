@@ -135,8 +135,8 @@ class SpecWrapper(gym.Wrapper):
         # (enabled) actions; consumed by _apply_shield at the start of step()
         self._active_formula_actions = []
         self.env_reward_weight = cfg_specs.get('env_reward_weight', 1.0)
+        self.env_reward_id = cfg_specs.get('env_reward_id')
         self.multi_objective = cfg_specs.get('multi_objective',False)
-        self.keep_old_reward = cfg_specs.get('keep_old_reward', False)
         self.eval_formulas = cfg_specs.get('eval_formulas',{})
         self._reward_machines_cfg = cfg_specs.get('reward_machines',[])
         self.debug_signals=  cfg_specs.get('debug_signals',False)
@@ -250,6 +250,7 @@ class SpecWrapper(gym.Wrapper):
             self.reward_machines.append({
                 'name': rm_cfg.pop('name', f'rm_{len(self.reward_machines)}'),
                 'weight': rm_cfg.pop('weight', 1.0),
+                'reward_id': rm_cfg.pop('reward_id', None),
                 'in_observation': rm_cfg.pop('in_observation', False),
                 'action_priority': rm_cfg.pop('action_priority', 0),
                 'machine': RewardMachine(machine_cfg),
@@ -278,11 +279,22 @@ class SpecWrapper(gym.Wrapper):
         else:
             self.observation_space = spaces.Dict(dict_fields)
 
+        # Resolve the reward contributors into reward_id groups (see
+        # _build_reward_groups). Done in both modes: the groups only build the
+        # vector, but 'reward_ids' documents the component order in either mode.
+        self._validate_reward_ids()
+        self.reward_groups, self.reward_ids = self._build_reward_groups()
+
         if self.multi_objective:
             # See https://mo-gymnasium.farama.org/tutorials/custom_env/
-            self.reward_dim = len(self._reward_entries)
-            if self.keep_old_reward:
-                self.reward_dim += 1
+            # The dimension comes from the groups themselves, so reward_space
+            # can no longer disagree with the vector step() returns.
+            self.reward_dim = len(self.reward_groups)
+            if self.reward_dim == 0:
+                raise ValueError(
+                    "cfg_specs.multi_objective is true but nothing contributes "
+                    "a reward: set a non-zero env_reward_weight, a "
+                    "reward_weight on a monitor formula, or a reward machine")
             self.reward_space = spaces.Box(low=-np.inf, high=np.inf, shape=(self.reward_dim,))
             self.unwrapped.reward_dim = self.reward_dim
             self.unwrapped.reward_space = self.reward_space
@@ -293,6 +305,7 @@ class SpecWrapper(gym.Wrapper):
         self.episode={'observations':[], 'actions':[],'rewards':[], 'env_rewards':[],'dones':[], 'last_obs':[], 
                       'stl_data':[], 'labels':[], 'rm_states':[], 'rm_rewards':[],
                       'shield_active': [],
+                      'reward_ids': list(self.reward_ids),
                       'info_metrics': {k: [] for k in self.episode_info_keys}}        
         obs0, info = self.env.reset(**kwargs)
         self.wrapped_obs = obs0        
@@ -319,6 +332,102 @@ class SpecWrapper(gym.Wrapper):
             res_f[f'monitor_formulas/{f_name}']=[]
         self.episode['res_f'] = res_f
         return obs, info
+
+    # --- reward structure (reward_id groups) ------------------------------
+    def _validate_reward_ids(self):
+        """Check the reward_id fields and warn when they cannot matter."""
+        declared = []  # (field name, value), for the messages
+        if self.env_reward_id is not None:
+            declared.append(('cfg_specs.env_reward_id', self.env_reward_id))
+        for f_name, f_opt, _prefix in self._reward_entries:
+            value = (f_opt or {}).get('reward_id')
+            if value is not None:
+                declared.append((f'monitor_formulas.{f_name}.reward_id', value))
+        for rm in self.reward_machines:
+            if rm['reward_id'] is not None:
+                declared.append((f"reward_machines.{rm['name']}.reward_id",
+                                 rm['reward_id']))
+        for field, value in declared:
+            # bool is an int in Python; it is not an id
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(
+                    f"{field} must be an integer, got {value!r}")
+        if declared and not self.multi_objective:
+            names = ', '.join(name for name, _ in declared)
+            warnings.warn(
+                f"reward_id is only used with cfg_specs.multi_objective: true; "
+                f"ignoring {names}", UserWarning, stacklevel=3)
+        if self.reward_formulas and self.multi_objective:
+            raise ValueError(
+                "cfg_specs.reward_formulas (deprecated) cannot be combined with "
+                "'multi_objective: true'; declare those formulas in "
+                "'monitor_formulas' with 'reward_weight' and 'reward_id' instead")
+
+    def _build_reward_groups(self):
+        """Resolve the reward contributors into reward_id groups.
+
+        Contributors: the env reward (weight env_reward_weight, id
+        env_reward_id), every reward formula of ``_reward_entries`` (weight
+        reward_weight/weight, default 1; id reward_id) and every reward machine
+        (weight, reward_id).
+
+        Contributors sharing a reward_id form one vector component, which is
+        their raw weighted sum (no normalisation; a weight is always applied,
+        it is only optional). A contributor without a reward_id gets its own:
+        ``max(explicit id) + 1``, +2, ... in declaration order (env reward,
+        monitor_formulas in file order, reward_machines in file order).
+
+        Returns ``(groups, reward_ids)``: the groups ordered by ascending id,
+        each ``{'id': int, 'terms': [(kind, key, weight, cfg), ...]}``, and the
+        flat ordered id list, which is the meaning of each vector component.
+        """
+        contributors = []  # (explicit_id, term)
+        if self.env_reward_weight:
+            contributors.append((self.env_reward_id,
+                                 ('env', None, self.env_reward_weight, None)))
+        for f_name, f_opt, prefix in self._reward_entries:
+            f_opt = f_opt or {}
+            kind = 'monitor' if prefix == 'monitor_formulas' else 'reward_formulas'
+            weight = f_opt.get('reward_weight', f_opt.get('weight', 1))
+            contributors.append((f_opt.get('reward_id'),
+                                 (kind, f_name, weight, f_opt)))
+        for i_rm, rm in enumerate(self.reward_machines):
+            contributors.append((rm['reward_id'], ('rm', i_rm, rm['weight'], rm)))
+
+        explicit_ids = [c[0] for c in contributors if c[0] is not None]
+        next_id = max(explicit_ids) + 1 if explicit_ids else 1
+        grouped = {}
+        for explicit_id, term in contributors:
+            reward_id = explicit_id
+            if reward_id is None:
+                reward_id = next_id
+                next_id += 1
+            grouped.setdefault(reward_id, []).append(term)
+
+        reward_ids = sorted(grouped)
+        return [{'id': rid, 'terms': grouped[rid]} for rid in reward_ids], reward_ids
+
+    def _reward_term_value(self, term, env_reward, mon_vals, rm_rewards):
+        """Value of one reward contributor at the current step (already weighted)."""
+        kind, key, weight, cfg = term
+        if kind == 'env':
+            return env_reward * weight
+        if kind == 'monitor':
+            # already evaluated in the monitor pass
+            return mon_vals[key] * weight
+        if kind == 'rm':
+            return rm_rewards[key] * weight
+        # deprecated 'reward_formulas' block: evaluated on demand
+        value, _ = self.eval_formula_cfg(key, cfg)
+        self.episode['res_f'][f'reward_formulas/{key}'].append(value)
+        return value * weight
+
+    def _reward_from_groups(self, env_reward, mon_vals, rm_rewards):
+        """The multi-objective reward vector: one component per reward_id."""
+        return np.asarray([
+            sum(self._reward_term_value(t, env_reward, mon_vals, rm_rewards)
+                for t in group['terms'])
+            for group in self.reward_groups])
 
     def reset_rm(self):
         """Reset all reward machines to their initial state."""
@@ -712,17 +821,11 @@ class SpecWrapper(gym.Wrapper):
             for rm, r in zip(self.reward_machines, rm_rewards):
                 new_reward += rm['weight'] * r
         else:
-            # The returned new_reward is a vector
-            new_reward = [reward * self.env_reward_weight] if self.env_reward_weight else []
-            for f_name, f_opt, prefix in self._reward_entries:                         
-                if prefix == 'monitor_formulas':
-                    robs_f = mon_vals[f_name] * f_opt['reward_weight']
-                else:
-                    robs_f,_ = self.eval_formula_cfg(f_name,f_opt)            
-                if prefix != 'monitor_formulas':
-                    self.episode['res_f'][f'{prefix}/{f_name}'].append(robs_f)
-                new_reward.append(robs_f)
-            new_reward = np.asarray(new_reward)
+            # The returned new_reward is a vector: one component per reward_id,
+            # ids ascending, contributors sharing an id summed (raw weighted
+            # sum). See _build_reward_groups; reward_space was built from the
+            # same groups, so its length always matches this vector.
+            new_reward = self._reward_from_groups(reward, mon_vals, rm_rewards)
         
         # update current time
         self.time_step += 1

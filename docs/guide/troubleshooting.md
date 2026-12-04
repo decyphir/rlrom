@@ -60,11 +60,13 @@ Machines go under `cfg_specs.reward_machines`.
 `eval_formulas`. If you shape the reward with formulas and want their aggregate
 metrics, declare them under `eval_formulas` as well.
 
-## `multi_objective: true` gives an inconsistent reward vector
+## A multi-objective component never moves
 
-The vector can differ in length from the policy's `reward_space`, and
-reward-machine rewards are not included in it. Treat the multi-objective path as
-experimental; no example depends on it.
+The vector has one component per `reward_id`. A component that stays constant is
+usually not a grouping mistake but a **clamped** formula: `lower_bound: 0`
+clamps the robustness at zero, so the component reads `0` for as long as the
+formula's robustness is negative. Drop `lower_bound`/`upper_bound` if the
+objective must carry a gradient.
 
 ## `semantics: bool` does not make rewards ±1
 

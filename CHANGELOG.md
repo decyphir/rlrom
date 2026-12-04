@@ -6,6 +6,31 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `cfg_specs.reward_id` on monitor formulas and reward machines, and
+  `cfg_specs.env_reward_id`: with `multi_objective: true` the reward vector has
+  one component per reward id (ascending), each the raw weighted sum of its
+  contributors. A contributor without a `reward_id` gets its own id.
+- `reward_ids` in the episode record and in `cfg_test.res_file`, so a
+  multi-objective result file names its components.
+- `examples/cartpole/cfg0tr_mo.yml`, the multi-objective example, and
+  `tests/test_multi_objective.py`.
+
+### Removed
+
+- `cfg_specs.keep_old_reward`: the env reward is controlled by
+  `env_reward_weight` alone (`0` drops it).
+
+### Fixed
+
+- `multi_objective` sized `reward_dim`/`reward_space` from `keep_old_reward`
+  while the returned vector followed `env_reward_weight`, so the two could
+  disagree; both now come from the same reward groups.
+- The multi-objective reward omitted reward-machine rewards.
+- `cfg_test.res_file` crashed on any spec-wrapped config (deep copy of
+  `stlrom.STLData` in the episode records).
+
 ## [0.3.1] - 2026-11-23
 
 ### Added

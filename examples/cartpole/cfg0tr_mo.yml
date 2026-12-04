@@ -1,0 +1,48 @@
+# Trivial MORL demo: the env reward is one objective, and two spec formulas
+# share a second one (same reward_id -> raw weighted sum).
+#   rlr test examples/cartpole/cfg0tr_mo.yml \
+#       --set-params num_ep=3 num_steps=50 render_mode=None
+# Every step returns a 2-vector, ids ascending:
+#   id 0: env_reward * env_reward_weight
+#   id 1: 1*rob(cart_on_left) + 2*rob(pole_up)
+# reward_space is built from the same groups, so its length always matches,
+# and the component ids are reported as `reward_ids` in the episode/res_file.
+# Without 'reward_id' each contributor would become its own component.
+env_name: CartPole-v1
+model_path: ./models
+model_name: random
+
+cfg_specs:
+  multi_objective: True
+  env_reward_weight: 1.0
+  env_reward_id: 0
+  debug_formulas: False
+  debug_signals: False
+  action_names:
+    push: "action"
+  obs_names:
+    x:     "obs[0]"
+    x_dot: "obs[1]"
+    theta: "obs[2]"
+    theta_dot: "obs[3]"
+  specs: cartpole.stl
+
+  monitor_formulas:
+    # no lower_bound: it clamps the robustness (eval_formula_cfg), which
+    # freezes the objective whenever the formula's robustness is negative
+    cart_on_left:
+      online: True
+      past_horizon: 0
+      reward_weight: 1
+      reward_id: 1
+    pole_up:
+      online: True
+      past_horizon: 0
+      reward_weight: 2
+      reward_id: 1
+
+cfg_test:
+  init_seed: 0
+  num_ep: 3
+  num_steps: 50
+  render_mode: None

@@ -100,10 +100,9 @@ Documented on its own pages: [STL specifications](specifications.md),
 | Key | Meaning |
 |---|---|
 | `real_time_step` | monitor time step (default 1) |
-| `multi_objective` | return a mo-gymnasium reward vector (experimental) |
-| `keep_old_reward` | keep the environment reward in the vector reward |
-| `debug_signals` / `debug_formulas` / `debug_rm` / `debug_actions` | per-step printing |
-| `episode_info_keys` | environment `info` keys to aggregate as `mean_<key>` |
+| `multi_objective` | return a mo-gymnasium reward vector, one component per `reward_id` — see [Reward shaping](reward-shaping.md#multiple-objectives) |
+| `env_reward_id` | reward id of the env reward in that vector (unset: its own id) |
+| `debug_signals` / `debug_formulas` / `debug_rm` / `debug_actions` | per-step printing || `episode_info_keys` | environment `info` keys to aggregate as `mean_<key>` |
 
 ## Overrides on the command line
 

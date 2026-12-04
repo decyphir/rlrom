@@ -244,13 +244,19 @@ class RLTester:
                 test_result = self.eval_episode(episode, test_result)
                         
             print()
+            # Name the components of a multi-objective reward vector, so a saved
+            # res_file says which objective is which (see cfg_specs.reward_id).
+            if self.has_spec_wrapper and self.env.get_wrapper_attr('multi_objective'):
+                test_result['reward_ids'] = list(
+                    self.env.get_wrapper_attr('reward_ids'))
             self.test_results.append(test_result)
 
             # Saving if requested
             res_file = cfg_test.get('res_file')
             if res_file is not None:
-                Tres = copy.deepcopy(test_result) #TODO could do better surely, should make option to keep traces or not
-                Tres.pop('episodes', []) 
+                Tres = copy.deepcopy({k: v for k, v in test_result.items()
+                                      if k != 'episodes'})  # episodes hold stlrom.STLData, not deep-copyable
+                Tres.pop('episodes', None)
                 with open(res_file,'w') as f:
                    yaml.dump(Tres, f)
             # Optional plotting defined in cfg_test['plot']

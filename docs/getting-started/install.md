@@ -70,7 +70,7 @@ git clone git@gricad-gitlab.univ-grenoble-alpes.fr:donzeal/rlrom.git
 cd rlrom
 uv sync --extra mujoco       # create .venv: rlrom plus the extras you need
 uv run --extra mujoco rlr --help
-uv run --no-sync --with pytest python -m pytest tests/   # 192 tests, no downloads
+uv run --no-sync --with pytest python -m pytest tests/   # 208 tests, no downloads
 ```
 
 !!! tip
