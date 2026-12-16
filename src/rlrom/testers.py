@@ -88,16 +88,29 @@ class RLTester:
                                        hub_filename=self.cfg.get('model_checkpoint'))
             elif model_file is not None:
                 print("INFO: Loading model file ", model_file)
-                model= rlu.load_model(model_file)           
+                model= self._load_model_file(model_file)
             else:
                 model_name, _ = rlu.get_model_fullpath(self.cfg)
                 if model_name=='random':
                     model='random'
                 else:
                     print("INFO: Loading model ", model_name)
-                    model= rlu.load_model(model_name)            
+                    model= self._load_model_file(model_name)            
         self.model = model
         return model
+
+    def _load_model_file(self, model_file):
+        """Load an sb3 .zip, or the .pth a morl-baselines policy saved.
+
+        MORL policies cannot be probed like sb3 ones: they need the ctor kwargs
+        the training cfg used, so they are rebuilt from cfg_train.algo (the
+        .yml saved next to the model holds it) and then loaded by path.
+        """
+        morl_path = rlu.morl_model_path(model_file)
+        if os.path.exists(morl_path):
+            return rlu.load_morl_model(self.cfg, morl_path,
+                                       make_env=lambda: make_env_test(self.cfg))
+        return rlu.load_model(model_file)
 
     def _get_action(self, obs):        
         
@@ -116,8 +129,13 @@ class RLTester:
                     obs = last_obs['unwrapped']
                 else:
                     pass # use the obs that we were given                
-            action = self.model.predict(obs)[0] if self.model_action_function is None \
-                else self.model_action_function(self.model, obs)
+            if self.model_action_function is not None:
+                action = self.model_action_function(self.model, obs)
+            elif rlu.is_morl_model(self.model):
+                # morl-baselines policies select actions with eval(obs, weights)
+                action = self.model.eval(obs, getattr(self.model, 'weights', None))
+            else:
+                action = self.model.predict(obs)[0]
         return action
 
     def init_env(self, **kargs):      # **kargs allows to override self.cfg fields without changing self.cfg
@@ -363,6 +381,8 @@ class RLTester:
             test_result=self.test_results[-1] # latest results by default
         
         res_all_ep = test_result['res_all_ep']
+        if 'reward_ids' in test_result:
+            print('reward_ids:', test_result['reward_ids'], end=' | ')
         print('mean_ep_len:', f"{res_all_ep['basics']['mean_ep_len']:.4g}", end=' | ')
         print('mean_ep_rew:', f"{res_all_ep['basics']['mean_ep_rew']:.4g}", end=' | ')
         print('completed:', f"{res_all_ep['basics'].get('completed', 0.0):.0%}")

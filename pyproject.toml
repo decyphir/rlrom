@@ -59,19 +59,25 @@ old_gym = ["gym (>=0.26.2,<0.27.0)"]
 highway-env = ["highway-env (>=1.10.1,<2.0.0)"]
 # JAX-based algos (sbx "stable baselines jax") + the TensorFlow stack. sbx pulls
 # tensorflow via tfp-nightly; tensorflow/tf-keras also allow loading TF models.
+# The CUDA extra must match the torch build: torch 2.15 ships CUDA 13 (nvidia-*,
+# not nvidia-*-cu12), and the two sets collide on 18 identical .so paths
+# (libnccl.so.2, libcudnn*.so.9, libnvshmem_host.so.3) because pip/uv merge the
+# nvidia/ directories. jax[cuda13] is available from jax 0.11.
 jax = [
     "jax>=0.6.2 ; sys_platform == 'darwin'",
-    "jax[cuda12]>=0.6.2 ; sys_platform != 'darwin'",
+    "jax[cuda13]>=0.11 ; sys_platform != 'darwin'",
     "sbx-rl>=0.26.0",
     "tensorflow>=2.20.0",
     "tf-keras>=2.21.0",
 ]
 # Multi-objective RL baselines. Pulls cvxpy/pymoo and the from-source pycddlib C build.
+# jax is only needed by the JAX MORL algos (gpils_continuous_action_jax); cuda13
+# for the same reason as above.
 morl = [
     "morl-baselines",
     "pycddlib==2.1.6",
     "jax>=0.6.2 ; sys_platform == 'darwin'",
-    "jax[cuda12]>=0.6.2 ; sys_platform != 'darwin'",
+    "jax[cuda13]>=0.11 ; sys_platform != 'darwin'",
 ]
 mujoco = [
     "gym>=0.26.2,<0.27.0",

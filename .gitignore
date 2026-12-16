@@ -17,6 +17,7 @@ events.out.*
 tb_logs/
 examples/*/models/*.zip
 examples/*/models/*.yml
+examples/*/models/*.pth
 rlr_plot.png
 examples/*/trainings_*.png
 

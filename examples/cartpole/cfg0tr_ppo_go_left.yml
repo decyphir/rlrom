@@ -23,7 +23,6 @@ cfg_specs:
       past_horizon: 0
       reward_weight: 0.5
       semantics: bool
-      lower_bound: 0
  
   # Eval formulas    
   eval_formulas:

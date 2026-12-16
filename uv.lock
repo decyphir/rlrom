@@ -2054,24 +2054,6 @@ wheels = [
 ]
 
 [[package]]
-name = "ir-sim"
-version = "2.12.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "imageio" },
-    { name = "loguru" },
-    { name = "matplotlib" },
-    { name = "numpy" },
-    { name = "pyyaml" },
-    { name = "scipy" },
-    { name = "shapely" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/60/37/7580ea7e0dcf0f435060f1475b72517358225362001102552c888f79116d/ir_sim-2.12.1.tar.gz", hash = "sha256:64d3351196c713e584699ab7431b35d861852d5da16fd471611d60dd6fd6de1b", size = 956746, upload-time = "2026-11-11T17:46:37.875Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a6/0c/368eb22875cb170d95868f60a1d06e30eedf0cd28e390772d6101ece4161/ir_sim-2.12.1-py3-none-any.whl", hash = "sha256:30783d9589f5f1acd6ce46984c1cb8ab2589c8a4895b646cae099089cb343297", size = 836499, upload-time = "2026-11-11T17:46:36.291Z" },
-]
-
-[[package]]
 name = "isoduration"
 version = "20.11.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2668,19 +2650,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/08/90/bfd7a6fab22bdfafe48ed3c4831713cb77b4779d18ade5e248d5dbc0ca22/logistro-2.0.1.tar.gz", hash = "sha256:8446affc82bab2577eb02bfcbcae196ae03129287557287b6a070f70c1985047", size = 8398, upload-time = "2025-11-01T02:41:18.81Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/54/20/6aa79ba3570bddd1bf7e951c6123f806751e58e8cce736bad77b2cf348d7/logistro-2.0.1-py3-none-any.whl", hash = "sha256:06ffa127b9fb4ac8b1972ae6b2a9d7fde57598bf5939cd708f43ec5bba2d31eb", size = 8555, upload-time = "2025-11-01T02:41:17.587Z" },
-]
-
-[[package]]
-name = "loguru"
-version = "0.8.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32'" },
-    { name = "win32-setctime", marker = "sys_platform == 'win32'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/61/ce/b5bb93d4d9fc7a067f69140b3bb3782f6ad6360bc76e99b6e3d386cb1320/loguru-0.8.0.tar.gz", hash = "sha256:fb3e4623288e37700a0577f6e0ce776cc1860b5d95c657d67f07a2476b304867", size = 71232, upload-time = "2026-11-11T18:50:26.248Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/c8/00/9ee7c8da7342b1a5524bca9d036f89e7d1d1e5a6345c9623763eeeac941f/loguru-0.8.0-py3-none-any.whl", hash = "sha256:e0fba09d6f76ba2d2f4bd1757122942f5a670c702e988b5efaeab99dacba0069", size = 69409, upload-time = "2026-11-11T18:50:24.148Z" },
 ]
 
 [[package]]
@@ -5398,14 +5367,10 @@ dependencies = [
     { name = "gymnasium", extra = ["classic-control"] },
     { name = "huggingface-hub" },
     { name = "huggingface-sb3" },
-    { name = "ipympl" },
-    { name = "ir-sim" },
-    { name = "kaleido" },
     { name = "matplotlib" },
     { name = "minigrid" },
     { name = "mo-gymnasium" },
     { name = "pandas" },
-    { name = "plotly" },
     { name = "polars" },
     { name = "rich" },
     { name = "ruamel-yaml" },
@@ -5415,7 +5380,6 @@ dependencies = [
     { name = "stlrom" },
     { name = "tensorboard" },
     { name = "tqdm" },
-    { name = "wandb" },
 ]
 
 [package.optional-dependencies]
@@ -5442,6 +5406,12 @@ mujoco = [
     { name = "gym" },
     { name = "gymnasium", extra = ["mujoco"] },
 ]
+notebooks = [
+    { name = "ipympl" },
+    { name = "jupyter" },
+    { name = "kaleido" },
+    { name = "plotly" },
+]
 old-gym = [
     { name = "gym" },
 ]
@@ -5460,20 +5430,20 @@ requires-dist = [
     { name = "highway-env", marker = "extra == 'highway-env'", specifier = ">=1.10.1,<2.0.0" },
     { name = "huggingface-hub", specifier = ">=0.34.4,<0.35.0" },
     { name = "huggingface-sb3", specifier = ">=3.0,<4.0" },
-    { name = "ipympl", specifier = ">=0.10.0" },
-    { name = "ir-sim", specifier = ">=2.8.2" },
+    { name = "ipympl", marker = "extra == 'notebooks'", specifier = ">=0.10.0" },
     { name = "jax", marker = "sys_platform == 'darwin' and extra == 'jax'", specifier = ">=0.6.2" },
     { name = "jax", marker = "sys_platform == 'darwin' and extra == 'morl'", specifier = ">=0.6.2" },
     { name = "jax", extras = ["cuda12"], marker = "sys_platform != 'darwin' and extra == 'jax'", specifier = ">=0.6.2" },
     { name = "jax", extras = ["cuda12"], marker = "sys_platform != 'darwin' and extra == 'morl'", specifier = ">=0.6.2" },
-    { name = "kaleido", specifier = ">=1.1.0" },
+    { name = "jupyter", marker = "extra == 'notebooks'", specifier = ">=1.1.1,<2" },
+    { name = "kaleido", marker = "extra == 'notebooks'", specifier = ">=1.1.0" },
     { name = "matplotlib", specifier = ">=3.8.0" },
     { name = "metadrive-simulator", marker = "extra == 'metadrive'", git = "https://github.com/metadriverse/metadrive?rev=fe54b03327b14bcfc17a9a04b60c8abbee4d7ab1" },
     { name = "minigrid", specifier = ">=3.0.0,<4.0.0" },
     { name = "mo-gymnasium", specifier = ">=1.3.2" },
     { name = "morl-baselines", marker = "extra == 'morl'", git = "https://github.com/LucasAlegre/morl-baselines.git" },
     { name = "pandas", specifier = ">=2.0.0" },
-    { name = "plotly", specifier = ">=6.3.1" },
+    { name = "plotly", marker = "extra == 'notebooks'", specifier = ">=6.3.1" },
     { name = "polars", specifier = ">=1.34.0" },
     { name = "pycddlib", marker = "extra == 'morl'", specifier = "==2.1.6" },
     { name = "rich", specifier = ">=14.1.0,<15.0.0" },
@@ -5487,9 +5457,8 @@ requires-dist = [
     { name = "tensorflow", marker = "extra == 'jax'", specifier = ">=2.20.0" },
     { name = "tf-keras", marker = "extra == 'jax'", specifier = ">=2.21.0" },
     { name = "tqdm", specifier = ">=4.67.1,<5.0.0" },
-    { name = "wandb", specifier = ">=0.25.0" },
 ]
-provides-extras = ["highway-env", "jax", "metadrive", "morl", "mujoco", "old-gym"]
+provides-extras = ["highway-env", "jax", "metadrive", "morl", "mujoco", "notebooks", "old-gym"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "jupyter", specifier = ">=1.1.1,<2" }]
@@ -6741,15 +6710,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/bf/60/bc7a980fc78837d6ef8f5940cca4cadc433364503a4c4d42e2a7a0de3231/widgetsnbextension-4.0.16.tar.gz", hash = "sha256:adeea0ae78f0856ee4945f413299801b82a0a01416303301f39a704282a37b73", size = 1111094, upload-time = "2026-08-18T08:52:55.859Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/34/95/40e17e20046b7bc820d29d09ae84ec157ec8dd6e6f6cd722626292c31b2e/widgetsnbextension-4.0.16-py3-none-any.whl", hash = "sha256:a31a8774885b96fe825462f5d6496166f0c7cae111195b6465c801d230eb5a4e", size = 2225148, upload-time = "2026-08-18T08:52:53.736Z" },
-]
-
-[[package]]
-name = "win32-setctime"
-version = "1.2.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/1a/e4/f0f252c65f9bf7c4042b1f707ef338d49f799da582234e1d3e6e2cfca291/win32_setctime-1.2.1.tar.gz", hash = "sha256:077b35471bf1ff1d71e165c919ddc0cecf51b8e1802f5d820d33a96e2f6717dd", size = 4983, upload-time = "2026-10-25T18:21:32.318Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/bd/df/5593480bc1e932eeae28e4fa182ab68174edd0d77409ced3b6491d02d1d5/win32_setctime-1.2.1-py3-none-any.whl", hash = "sha256:a9edc685b35414bec69392c866ed82456ad125ac4a6a4b703ec1d8b462d4f477", size = 4215, upload-time = "2026-10-25T18:21:30.939Z" },
 ]
 
 [[package]]

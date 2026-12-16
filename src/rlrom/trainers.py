@@ -205,6 +205,10 @@ class RLTrainer:
         progress_bar= progress_bar,
       )
     else:
+      # morl-baselines goes through train(); RlromCallback is sb3-only, so no
+      # periodic checkpoints here. Record the config in the chkpt folder anyway
+      # so the folder is not left empty.
+      self._write_cfg(cfg_name)
       model.train(
         total_timesteps = total_timesteps,
         eval_env = self.make_env(),
@@ -216,9 +220,31 @@ class RLTrainer:
 
     return model
 
+  def _write_cfg(self, cfg_name):
+    try:
+      with open(cfg_name,'w') as f:
+           rlu.yaml.dump(self.cfg, f)
+    except Exception as e:
+      print(f"Could not save configuration file: {e}")
+
   def save_model(self,path=None):
     model_name, cfg_name = rlu.get_model_fullpath(self.cfg)
-  
+
+    # morl-baselines policies save a state dict, not an sb3 .zip: write
+    # models/<name>.pth next to the .yml that records the ctor kwargs.
+    if rlu.is_morl_model(self.model):
+      morl_name = rlu.morl_model_path(model_name)
+      for f in (morl_name, cfg_name):
+        if os.path.islink(f) or os.path.exists(f):
+          os.remove(f)
+      print(f'saving model to {morl_name} trained with cfg {cfg_name}')
+      try:
+        self.model.save(os.path.dirname(morl_name), os.path.basename(morl_name))
+        self._write_cfg(cfg_name)
+      except Exception as e:
+        print(f"Could not save model: {e}")
+      return
+
     if os.path.islink(model_name) or os.path.exists(model_name):
       os.remove(model_name)
     if os.path.islink(cfg_name) or os.path.exists(cfg_name):
@@ -228,8 +254,7 @@ class RLTrainer:
     try:
       #self.model.save(f"{model_name}_{datetime.datetime.now():%Y-%m-%d_%H:%M:%S}")
       self.model.save(model_name)
-      with open(cfg_name,'w') as f:
-           rlu.yaml.dump(self.cfg, f)
+      self._write_cfg(cfg_name)
     except Exception as e:
       print(f"Could not save model: {e}")
 
@@ -316,7 +341,7 @@ class RLTrainer:
           cfg_rl_algo['action_noise'], n_actions)
 
     algo_class = rlu.ALGO_NAMES_CLASSES[algo_name]
-    self.model= algo_class(env=env, **cfg_rl_algo )
+    self.model= algo_class(env=env, **rlu.morl_ctor_kwargs(cfg_rl_algo))
 
     return self.model
   

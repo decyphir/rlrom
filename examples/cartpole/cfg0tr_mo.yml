@@ -4,20 +4,21 @@
 #       --set-params num_ep=3 num_steps=50 render_mode=None
 # Every step returns a 2-vector, ids ascending:
 #   id 0: env_reward * env_reward_weight
-#   id 1: 1*rob(cart_on_left) + 2*rob(pole_up)
+#   id 1: 0.9*rob(cart_on_left) + 0.1*rob(go_left)
 # reward_space is built from the same groups, so its length always matches,
 # and the component ids are reported as `reward_ids` in the episode/res_file.
 # Without 'reward_id' each contributor would become its own component.
 env_name: CartPole-v1
 model_path: ./models
-model_name: random
+model_name: go_left_mo 
+model_use_specs: True
 
 cfg_specs:
   multi_objective: True
   env_reward_weight: 1.0
   env_reward_id: 0
   debug_formulas: False
-  debug_signals: False
+  debug_signals:  False
   action_names:
     push: "action"
   obs_names:
@@ -28,21 +29,45 @@ cfg_specs:
   specs: cartpole.stl
 
   monitor_formulas:
-    # no lower_bound: it clamps the robustness (eval_formula_cfg), which
-    # freezes the objective whenever the formula's robustness is negative
     cart_on_left:
       online: True
+      semantics: bool
       past_horizon: 0
-      reward_weight: 1
+      reward_weight: .9
       reward_id: 1
-    pole_up:
+    go_left:
       online: True
+      semantics: bool
       past_horizon: 0
-      reward_weight: 2
+      reward_weight: .1
       reward_id: 1
+
+  # Eval formulas    
+  eval_formulas:
+    cart_on_left:
+      online : true
+      past_horizon: 0      
+    phi_left_goal:
+      t0: 0
+      eval_all_steps: false
+
+cfg_train:
+  total_timesteps: 60000
+  torch_num_threads: 4
+  n_envs: 1                  # morl vector envs are not wired yet, keep 1
+  algo:
+    mosac_discrete:
+      weights: [0.5, 0.5]    # one per reward_id, ascending (id 0, id 1)
+      buffer_size: 100000
+      learning_starts: 2000
+      seed: 0
+      device: cpu            # 'auto' probes CUDA and segfaults on this host
+      log: False             # morl-baselines logs to wandb; off on purpose
 
 cfg_test:
   init_seed: 0
   num_ep: 3
   num_steps: 50
   render_mode: None
+
+  

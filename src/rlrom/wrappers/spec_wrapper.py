@@ -1306,11 +1306,29 @@ class SpecWrapper(gym.Wrapper):
         ep_rew=0        
         for step in range(0,ep_len):            
             ep_rew +=  rewards[step]
-        res= add_metric(res,'ep_rew',ep_rew)
 
-        res_all_ep = dict({'basics':{}, 'reward_formulas':dict(), 'eval_formulas':dict()})            
+        res_all_ep = dict({'basics':{}, 'reward_formulas':dict(), 'eval_formulas':dict()})
+
+        # Under multi_objective the per-step reward is a vector: ep_rew keeps
+        # one row per episode, one column per reward_id.
+        if self.multi_objective:
+            if ep_len:
+                ep_rew = np.asarray(ep_rew, dtype=float).reshape(-1)
+            else:
+                ep_rew = np.zeros(self.reward_dim)
+            prev = res.get('ep_rew')
+            res['ep_rew'] = (np.vstack([prev, ep_rew]) if prev is not None
+                             else ep_rew[None, :])
+            # headline: total reward (sum over objectives), so the scalar metric
+            # keeps its meaning; mean_ep_rew_<id> carries each objective.
+            ep_rew_arr = np.double(res['ep_rew']).reshape(-1, self.reward_dim)
+            res_all_ep['basics']['mean_ep_rew'] = float(ep_rew_arr.sum(axis=1).mean())
+            for i, rid in enumerate(self.reward_ids):
+                res_all_ep['basics'][f'mean_ep_rew_{rid}'] = float(ep_rew_arr[:, i].mean())
+        else:
+            res= add_metric(res,'ep_rew',ep_rew)
+            res_all_ep['basics']['mean_ep_rew'] = np.double(res['ep_rew']).mean()
         res_all_ep['basics']['mean_ep_len'] = np.double(res['ep_len']).mean()
-        res_all_ep['basics']['mean_ep_rew'] = np.double(res['ep_rew']).mean()
         # fraction of episodes that ran the full num_steps (not terminated early)
         num_steps = int((self.cfg.get('cfg_test') or {}).get('num_steps', 100))
         res_all_ep['basics']['completed'] = (np.double(res['ep_len']) == num_steps).mean()

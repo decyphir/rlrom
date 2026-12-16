@@ -6,7 +6,7 @@ from huggingface_hub import HfApi
 from huggingface_sb3 import load_from_hub
 from huggingface_sb3.naming_schemes import EnvironmentName, ModelName, ModelRepoId
 import re
-import os, sys, glob, shutil
+import os, sys, glob, shutil, copy
 import numpy as np
 import gymnasium as gym
 from tensorboard.backend.event_processing import event_accumulator
@@ -284,6 +284,67 @@ def find_huggingface_models(env_name, repo_contains='', algo=''):
    
     return models, [model.modelId for model in models]
 
+# morl-baselines policies (MOPolicy subclasses) do not share the sb3 interface:
+# they save a state dict through save(save_dir, filename) and expose eval(obs)
+# instead of predict(obs). These helpers keep that distinction in one place.
+MORL_MODEL_EXT = '.pth'
+
+def is_morl_model(model):
+    """True for a morl-baselines policy (state-dict save/load, eval() actions)."""
+    return (model is not None
+            and not hasattr(model, 'learn')
+            and hasattr(model, 'get_save_dict'))
+
+def morl_model_path(model_full_path):
+    """Sibling .pth path of the sb3 .zip path get_model_fullpath() returns."""
+    return os.path.splitext(model_full_path)[0] + MORL_MODEL_EXT
+
+def morl_ctor_kwargs(cfg_algo_entry):
+    """morl-baselines ctor kwargs need numpy vectors, not YAML lists.
+
+    MOSAC* take ``weights`` and multi-policy algos a ``ref_point``; both are
+    fed straight into ``th.from_numpy``/``np.asarray`` inside the algorithm.
+    """
+    kwargs = copy.deepcopy(cfg_algo_entry or {})
+    for key in ('weights', 'ref_point'):
+        if key in kwargs and not isinstance(kwargs[key], np.ndarray):
+            kwargs[key] = np.asarray(kwargs[key], dtype=float)
+    return kwargs
+
+def morl_algo_from_cfg(cfg, env=None, make_env=None):
+    """Instantiate the morl-baselines algorithm named in cfg_train.algo.
+
+    The ctor kwargs are the ones the training config used (they are also
+    written next to the model), so a checkpoint can only be rebuilt from a cfg
+    that still carries its cfg_train.algo block. `env` is the built
+    environment; if omitted, `make_env()` is called.
+    """
+    cfg_algo = (cfg.get('cfg_train') or {}).get('algo') or {}
+    algo_name = next((n for n in ALGO_NAMES_CLASSES if n in cfg_algo), None)
+    if algo_name is None:
+        raise ValueError(
+            "Cannot rebuild a morl-baselines model: the cfg has no known "
+            f"cfg_train.algo entry (got {list(cfg_algo)}). Testing a MORL "
+            "checkpoint needs the ctor kwargs the training cfg used; point "
+            "the test at that cfg (its .yml is saved next to the model).")
+    algo_class = ALGO_NAMES_CLASSES[algo_name]
+    kwargs = morl_ctor_kwargs(cfg_algo.get(algo_name))
+    if env is None:
+        if make_env is None:
+            raise ValueError("morl_algo_from_cfg needs an env or a make_env callable")
+        env = make_env()
+    model = algo_class(env=env, **kwargs)
+    return model, algo_name
+
+def load_morl_model(cfg, path, env=None, make_env=None):
+    """Rebuild the MORL policy described by cfg and load the .pth at `path`."""
+    model, algo_name = morl_algo_from_cfg(cfg, env=env, make_env=make_env)
+    # the replay buffer is not saved with the weights (save_replay_buffer is
+    # off by default), and MOSAC's load() indexes it unless told otherwise
+    model.load(path=path, load_replay_buffer=False)
+    print(f"loading {algo_name.upper()} model succeeded")
+    return model
+
 def load_model(env_name, repo_id=None, filename=None, hub_filename=None):
 
     if repo_id is None and filename is None:
@@ -306,6 +367,11 @@ def load_model(env_name, repo_id=None, filename=None, hub_filename=None):
                     print(f"loading {rl_algo_name.upper()} model failed")
         except FileNotFoundError:
             print("File not found",filename)            
+        except IsADirectoryError:
+            # a MORL checkpoint saved by name is a directory, not an sb3 file
+            print(f"Not an sb3 model file (directory): {filename}. "
+                  "morl-baselines checkpoints are loaded through "
+                  "load_morl_model() / the cfg's cfg_train.algo block.")
 
     if repo_id is not None:
         model = load_rl_model(env_name, repo_id,
