@@ -60,17 +60,73 @@ def make_vec_envs(cfg, n_envs=8, use_subproc=False):
         vec_env = VecMonitor(vec_env) 
         return vec_env
 
+def save_model_file(model, model_root):
+  """Save `model` under `model_root`: sb3 adds .zip, morl-baselines adds .pth."""
+  if rlu.is_morl_model(model):
+    morl_name = rlu.morl_model_path(model_root)
+    model.save(os.path.dirname(morl_name), os.path.basename(morl_name))
+    return morl_name
+  model.save(model_root)
+  return model_root + '.zip'
+
+
+def evaluate_and_save(model, cfg, chkpt_dir, step, logger=None):
+  """Evaluate `model` at `step` and write res_step_<step>.yml.
+
+  Shared by RlromCallback (sb3) and the morl-baselines chunked training loop.
+  The evaluation overrides cfg_test with cfg_train.eval when that section
+  exists, otherwise the cfg's own cfg_test is used. `logger` is an optional
+  sb3 logger to also record the metrics to (tensorboard); MORL runs pass None.
+  """
+  cfg_eval = copy.deepcopy(cfg)
+  cfg_train = cfg_eval.get('cfg_train') or {}
+  if cfg_train.get('eval') is not None:
+    cfg_eval['cfg_test'] = cfg_train['eval']
+
+  tester = RLTester(cfg_eval)
+  tester.model = model
+  Tres = tester.run_cfg_test(reload_model=False)
+
+  res_all_ep = Tres['res_all_ep']
+  if logger is not None:
+    for metric_name, metric_value in res_all_ep['basics'].items():
+      log_name = 'basics/'+metric_name
+      logger.record(log_name, metric_value)
+
+    if 'eval_formula' in res_all_ep:
+      for f_name, f_value in res_all_ep['eval_formulas'].items():
+        for metric_name, metric_value in f_value.items():
+          log_name = 'eval_f/'+f_name+'/'+metric_name
+          logger.record(log_name, metric_value)
+    if 'reward_formulas' in res_all_ep:
+      for f_name, f_value in res_all_ep['reward_formulas'].items():
+        for metric_name, metric_value in f_value.items():
+          log_name = 'rew_f/'+f_name+'/'+metric_name
+          logger.record(log_name, metric_value)
+
+  tester.print_res_all_ep(Tres)
+
+  Tres.pop('episodes',[]) # TODO make a more generic save result thing, with options to keep episodes maybe
+  res_filename = os.path.join(chkpt_dir, 'res_step_'+str(step)+'.yml')
+  print(f'saving test results to {res_filename}...')
+  try:
+    with open(res_filename,'w') as f:
+       rlu.yaml.dump(Tres, f)
+  except Exception as e:
+    print(f"Could not save test results to {res_filename}: {e}")
+  return Tres
+
+
 class RlromCallback(BaseCallback):
   def __init__(self, verbose=0, cfg_main=dict(), chkpt_dir='', cfg_name=''):
     super().__init__(verbose)
-    self.cfg = rlu.set_rec_cfg_field(cfg_main,render_mode=None)
+    self.cfg = rlu.set_rec_cfg_field(copy.deepcopy(cfg_main),render_mode=None)
     
     cfg_train = cfg_main.get('cfg_train')
     self.n_envs = int(cfg_train.get('n_envs',1))
     self.eval_freq = int(cfg_train.get('eval_freq', 1000))//self.n_envs        
     self.chkpt_dir = chkpt_dir
     self.chkpt_model_root_name = os.path.join(chkpt_dir, 'model_step_')
-    self.chkpt_res_root_name = os.path.join(chkpt_dir, 'res_step_')
     
     cfg_filename= os.path.join(self.chkpt_dir,'cfg0.yml')
     
@@ -91,57 +147,15 @@ class RlromCallback(BaseCallback):
     return True
     
   def  eval_and_save_model(self):
-    model_filename = self.chkpt_model_root_name+str(self.n_calls*self.n_envs)
-    print(f'saving model to {model_filename}...')
-    self.model.save(model_filename)      
-    res_filename = self.chkpt_res_root_name+str(self.n_calls*self.n_envs)+'.yml'            
-    
-    Tres = self.eval_policy()
-    Tres.pop('episodes',[]) # TODO make a more generic save result thing, with options to keep episodes maybe
-    print(f'saving test results to {res_filename}...')
-    try:
-      with open(res_filename,'w') as f:
-         rlu.yaml.dump(Tres, f)
-    except Exception as e:
-      print(f"Could not save test results to {res_filename}: {e}")
+    step = self.n_calls*self.n_envs
+    model_root = self.chkpt_model_root_name+str(step)
+    print(f'saving model to {model_root}...')
+    save_model_file(self.model, model_root)
+    return evaluate_and_save(self.model, self.cfg, self.chkpt_dir, step, logger=self.logger)
 
   def _on_training_end(self):
     self.eval_and_save_model()
     return super()._on_training_end()
-
-  def eval_policy(self):
-  # This might go eventually - log stuff from Tres into tensorboard
-  # Also, maybe this can be made more efficient, like, not create a Tester each time ? 
-    cfg= copy.deepcopy(self.cfg) 
-    cfg_train = cfg.get('cfg_train')
-    cfg_eval = cfg_train.get('eval')
-    if  cfg_eval is not None:    
-      cfg['cfg_test']=cfg_eval
-      
-    
-    self.tester = RLTester(cfg)
-    self.tester.model = self.model
-    Tres = self.tester.run_cfg_test(reload_model=False)                
-          
-    res_all_ep = Tres['res_all_ep']
-    for metric_name, metric_value in res_all_ep['basics'].items():
-      log_name = 'basics/'+metric_name    
-      self.logger.record(log_name, metric_value)
-
-    if 'eval_formula' in res_all_ep:
-      for f_name, f_value in res_all_ep['eval_formulas'].items():    
-        for metric_name, metric_value in f_value.items():
-          log_name = 'eval_f/'+f_name+'/'+metric_name 
-          self.logger.record(log_name, metric_value)
-    if 'reward_formulas' in res_all_ep:
-      for f_name, f_value in res_all_ep['reward_formulas'].items():    
-        for metric_name, metric_value in f_value.items():
-          log_name = 'rew_f/'+f_name+'/'+metric_name 
-          self.logger.record(log_name, metric_value)
-
-    self.tester.print_res_all_ep(Tres)
-
-    return Tres
 
 class RLTrainer:
   def __init__(self, cfg):    
@@ -205,15 +219,30 @@ class RLTrainer:
         progress_bar= progress_bar,
       )
     else:
-      # morl-baselines goes through train(); RlromCallback is sb3-only, so no
-      # periodic checkpoints here. Record the config in the chkpt folder anyway
-      # so the folder is not left empty.
-      self._write_cfg(cfg_name)
-      model.train(
-        total_timesteps = total_timesteps,
-        eval_env = self.make_env(),
-        **algo_train_kwargs
-      )
+      # morl-baselines trains through its own train() loop with no callback
+      # hook: call it in eval_freq chunks and run the same save/evaluate helpers
+      # as RlromCallback between chunks. global_step, replay buffer and
+      # optimizers persist across chunks; train() calls env.reset() on entry,
+      # so the in-progress episode is dropped at each chunk boundary.
+      n_envs = max(1, int(self.cfg_train.get('n_envs', 1)))
+      eval_freq = int(self.cfg_train.get('eval_freq', 1000)) // n_envs
+      eval_cfg = rlu.set_rec_cfg_field(copy.deepcopy(self.cfg), render_mode=None)
+      eval_env = self.make_env()
+      remaining = total_timesteps
+      while remaining > 0:
+        chunk = min(eval_freq, remaining) if eval_freq > 0 else remaining
+        model.train(
+          total_timesteps = chunk,
+          eval_env = eval_env,
+          **algo_train_kwargs
+        )
+        remaining -= chunk
+        if eval_freq > 0:
+          step = total_timesteps - remaining
+          model_root = os.path.join(chkpt_dir, 'model_step_'+str(step))
+          print(f'saving model to {model_root}...')
+          save_model_file(model, model_root)
+          evaluate_and_save(model, eval_cfg, chkpt_dir, step)
     
     # Saving the agent
     self.save_model()

@@ -55,6 +55,7 @@ cfg_train:
   total_timesteps: 60000
   torch_num_threads: 4
   n_envs: 1                  # morl vector envs are not wired yet, keep 1
+  eval_freq: 10000
   algo:
     mosac_discrete:
       weights: [0.5, 0.5]    # one per reward_id, ascending (id 0, id 1)
